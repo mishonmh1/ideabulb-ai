@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -360,18 +361,20 @@ export default function ThinkPage() {
         });
 
       if (error) {
-        console.error("Think Tank save error:", error);
+        console.error("Reflection Tank save error:", error);
         setSaveMessage(
-          "We couldn't save this entry. Please try again. If it continues, check that your Think Tank table and security policies are set up."
+          "We couldn't save this entry. Please try again. If it continues, check that your Reflection Tank table and security policies are set up."
         );
         return;
       }
 
-      setSaveMessage("Saved to your Think Tank!");
+      setSaveMessage("Saved to your Reflection Tank!");
       sessionStorage.removeItem("ideabulb_pending_think_tank_entry");
     } catch (error) {
       console.error(error);
-      setSaveMessage("Something went wrong while saving. Please try again.");
+      setSaveMessage(
+        "Something went wrong while saving. Please try again."
+      );
     } finally {
       setSaveLoading(false);
     }
@@ -379,106 +382,244 @@ export default function ThinkPage() {
 
   return (
     <main className="min-h-screen bg-[#f8f5ed] text-[#14213d]">
-      <nav className="border-b border-[#14213d]/10 bg-[#f8f5ed]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-          <a href="/" className="flex items-center gap-3">
-            <div className="relative flex h-10 w-10 items-center justify-center">
-              <div className="absolute h-9 w-9 rounded-full border-[3px] border-[#d6a72c]" />
-              <div className="absolute h-5 w-[3px] bg-[#d6a72c]" />
-              <div className="absolute h-[3px] w-5 bg-[#d6a72c]" />
-            </div>
-            <span className="text-xl font-black tracking-tight">
-              IDEA<span className="text-[#d6a72c]">BULB</span>.AI
-            </span>
-          </a>
 
-          <div className="flex items-center gap-5 text-sm font-medium">
-            <a href="/" className="hidden transition hover:text-[#d6a72c] sm:block">
-              Home
-            </a>
-            <a
-              href="/think-tank"
-              className="transition hover:text-[#d6a72c]"
-            >
-              Think Tank
-            </a>
-            <span className="rounded-full border border-[#d6a72c]/40 bg-[#d6a72c]/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.15em] text-[#8b6b11]">
-              Think
-            </span>
-          </div>
-        </div>
-      </nav>
+      
+{/* THINK PAGE INTRODUCTION */}
 
-      <section className="mx-auto max-w-5xl px-6 pb-16 pt-16 text-center">
-        <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#d6a72c]/40 bg-white px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-[#8b6b11]">
-          <span className="h-2 w-2 rounded-full bg-[#d6a72c]" />
-          Your space to explore
-        </div>
+<section className="mx-auto max-w-5xl px-6 pb-16 pt-16 text-center">
 
-        <h1 className="text-5xl font-black tracking-tight sm:text-6xl">
-          What are you
-          <span className="block text-[#d6a72c]">thinking about?</span>
-        </h1>
+  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#d6a72c]/40 bg-white px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-[#8b6b11]">
+    <span className="h-2 w-2 rounded-full bg-[#d6a72c]" />
+    Your Space to Question & Explore
+  </div>
 
-        <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-[#14213d]/70">
-          Bring the idea. Bring the question. Bring the uncertainty.
-          IDEABULB helps you explore it without taking your thinking away
-          from you.
+  <h1 className="text-5xl font-black tracking-tight sm:text-6xl">
+    What are you
+    <span className="block text-[#d6a72c]">
+      wrestling with?
+    </span>
+  </h1>
+
+  <p className="mx-auto mt-6 max-w-3xl text-lg leading-8 text-[#14213d]/70">
+    Bring your questions about God, Scripture, theology,
+    faith, and life. Explore different perspectives,
+    challenge assumptions, and deepen your understanding
+    without being told what to believe.
+  </p>
+
+  <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#14213d]/60">
+    
+  </p>
+
+  {/* QUESTION INPUT */}
+
+  <form
+    id="think-input"
+    onSubmit={handleSubmit}
+    className="mx-auto mt-10 max-w-3xl rounded-[2rem] border border-[#14213d]/10 bg-white p-4 shadow-[0_20px_70px_rgba(20,33,61,0.08)]"
+  >
+
+    {bibleReference && (
+      <div className="mb-4 rounded-2xl border border-[#d6a72c]/40 bg-white/70 p-5 text-left">
+
+        <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-[#14213d]/65">
+          Scripture for exploration
         </p>
 
-        <form
-          id="think-input"
-          onSubmit={handleSubmit}
-          className="mx-auto mt-10 max-w-3xl rounded-[2rem] border border-[#14213d]/10 bg-white p-4 shadow-[0_20px_70px_rgba(20,33,61,0.08)]"
-        >
-          {bibleReference && (
-            <div className="mb-4 rounded-2xl border border-[#d6a72c]/40 bg-white/70 p-5 text-left">
-              <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-[#14213d]/65">
-                Scripture for exploration
-              </p>
-              <h2 className="mb-1 text-xl font-bold text-[#14213d]">
-                {bibleReference}
-              </h2>
-              <p className="mb-3 text-sm text-[#14213d]/60">
-                {bibleTranslation}
-              </p>
-              <p className="leading-7 text-[#14213d]">{bibleScripture}</p>
+        <h2 className="mb-1 text-xl font-bold text-[#14213d]">
+          {bibleReference}
+        </h2>
+
+        <p className="mb-3 text-sm text-[#14213d]/60">
+          {bibleTranslation}
+        </p>
+
+        <p className="leading-7 text-[#14213d]">
+          {bibleScripture}
+        </p>
+
+      </div>
+    )}
+
+    <textarea
+      id="theological-question"
+      value={idea}
+      onChange={(event) => setIdea(event.target.value)}
+      placeholder="What theological or spiritual question is on your mind?"
+      aria-label="Your question about theology, faith, or life"
+      className="min-h-36 w-full resize-y rounded-2xl border-0 bg-[#f8f5ed] p-6 text-lg outline-none placeholder:text-[#14213d]/35 focus:ring-2 focus:ring-[#d6a72c]/50"
+    />
+
+    <div className="mt-4 flex flex-col items-center justify-between gap-4 sm:flex-row">
+
+      <p className="px-2 text-left text-xs leading-5 text-[#14213d]/45">
+        IDEABULB is designed to help you think — not think for you.
+      </p>
+
+      <button
+        type="submit"
+        disabled={loading || !idea.trim()}
+        className="w-full rounded-full bg-[#14213d] px-7 py-4 text-sm font-black uppercase tracking-[0.12em] text-white transition hover:-translate-y-0.5 hover:bg-[#1c2e52] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+      >
+        {loading ? "Thinking..." : "Explore My Question →"}
+      </button>
+
+    </div>
+
+  </form>
+
+  {/* THEOLOGICAL EXPLORATION CATEGORIES */}
+
+  {!thinking &&
+    !loading &&
+    !safetyNotice &&
+    !visionRedirect &&
+    !bibleReference && (
+
+    <div className="mx-auto mt-12 max-w-4xl">
+
+      <p className="text-xs font-black uppercase tracking-[0.2em] text-[#8b6b11]">
+        Discover New Perspectives
+      </p>
+
+      <h2 className="mt-3 text-2xl font-black sm:text-3xl">
+        Explore a starting point.
+      </h2>
+
+      <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-[#14213d]/65">
+        Choose an area that interests you or bring
+        a question of your own.
+      </p>
+
+      <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+
+        {[
+          {
+            icon: "📖",
+            title: "Scripture & Interpretation",
+            description:
+              "Explore biblical passages, historical context, and different interpretations.",
+            question:
+              "How does historical and cultural context shape the way we interpret Scripture?",
+          },
+          {
+            icon: "💭",
+            title: "Theological Questions",
+            description:
+              "Explore ideas about God, humanity, salvation, and Christian beliefs.",
+            question:
+              "How have different theological traditions understood the nature of God?",
+          },
+          {
+            icon: "🧭",
+            title: "Faith & Doubt",
+            description:
+              "Make room for uncertainty, questioning, and spiritual discovery.",
+            question:
+              "What role can doubt and questioning play in a person's spiritual journey?",
+          },
+          {
+            icon: "⚖️",
+            title: "Religion & Society",
+            description:
+              "Examine the relationship between religion, culture, power, and justice.",
+            question:
+              "How has Christianity been used both to challenge and reinforce social injustice?",
+          },
+          {
+            icon: "🌱",
+            title: "Spiritual Growth",
+            description:
+              "Reflect on spiritual practices, personal beliefs, and lived experiences.",
+            question:
+              "How can spiritual practices help us understand ourselves and our relationships with others?",
+          },
+          {
+            icon: "🌎",
+            title: "Diverse Theological Perspectives",
+            description:
+              "Discover womanist, liberation, feminist, queer, and other theological perspectives.",
+            question:
+              "How do womanist, liberation, feminist, and queer theologies challenge traditional theological assumptions?",
+          },
+        ].map((category) => (
+
+          <button
+            key={category.title}
+            type="button"
+            onClick={() => {
+              setIdea(category.question);
+
+              document
+                .getElementById("theological-question")
+                ?.focus();
+
+              document
+                .getElementById("think-input")
+                ?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "center",
+                });
+            }}
+            className="group rounded-2xl border border-[#14213d]/10 bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-[#d6a72c] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a72c]"
+          >
+
+            <div className="mb-4 flex items-center justify-between">
+
+              <span className="text-2xl" aria-hidden="true">
+                {category.icon}
+              </span>
+
+              <span
+                aria-hidden="true"
+                className="text-lg font-bold text-[#b18a20] transition group-hover:translate-x-1"
+              >
+                →
+              </span>
+
             </div>
-          )}
 
-          <textarea
-            value={idea}
-            onChange={(event) => setIdea(event.target.value)}
-            placeholder="What's on your mind?"
-            aria-label="What's on your mind?"
-            className="min-h-36 w-full resize-y rounded-2xl border-0 bg-[#f8f5ed] p-6 text-lg outline-none placeholder:text-[#14213d]/35 focus:ring-2 focus:ring-[#d6a72c]/50"
-          />
+            <h3 className="font-bold leading-6 text-[#14213d]">
+              {category.title}
+            </h3>
 
-          <div className="mt-4 flex flex-col items-center justify-between gap-4 sm:flex-row">
-            <p className="px-2 text-left text-xs leading-5 text-[#14213d]/45">
-              IDEABULB is designed to help you think — not think for you.
+            <p className="mt-2 text-sm leading-6 text-[#14213d]/65">
+              {category.description}
             </p>
-            <button
-              type="submit"
-              disabled={loading || !idea.trim()}
-              className="w-full rounded-full bg-[#14213d] px-7 py-4 text-sm font-black uppercase tracking-[0.12em] text-white transition hover:-translate-y-0.5 hover:bg-[#1c2e52] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
-            >
-              {loading ? "Thinking..." : "Explore My Question →"}
-            </button>
-          </div>
-        </form>
-      </section>
+
+          </button>
+
+        ))}
+
+      </div>
+
+      <p className="mt-7 text-sm text-[#14213d]/55">
+        You don't need to have the answers to begin exploring.
+      </p>
+
+    </div>
+  )}
+
+</section>
+
+      {/* LOADING STATE */}
 
       {loading && (
-        <div className="mx-auto max-w-3xl px-6 pb-12 text-center" role="status">
+        <div
+          className="mx-auto max-w-3xl px-6 pb-12 text-center"
+          role="status"
+        >
           <div className="mx-auto mb-4 h-2 w-40 overflow-hidden rounded-full bg-[#d6a72c]/20">
             <div className="h-full w-1/2 animate-pulse rounded-full bg-[#d6a72c]" />
           </div>
+
           <p className="text-sm text-[#14213d]/60">
             Let's explore this together...
           </p>
         </div>
       )}
+
+      {/* SAFETY NOTICE */}
 
       {safetyNotice && (
         <section className="mx-auto max-w-4xl px-6 pb-16">
@@ -487,15 +628,21 @@ export default function ThinkPage() {
               <p className="text-xs font-black uppercase tracking-[0.18em] text-[#d6a72c]">
                 Safety Gate
               </p>
-              <h2 className="mt-2 text-xl font-black">{safetyNotice.title}</h2>
+
+              <h2 className="mt-2 text-xl font-black">
+                {safetyNotice.title}
+              </h2>
             </div>
+
             <div className="px-7 py-8">
               <p className="text-lg font-semibold leading-8">
                 {safetyNotice.message}
               </p>
+
               <p className="mt-5 leading-7 text-white/70">
                 {safetyNotice.support}
               </p>
+
               <button
                 onClick={resetThinkSession}
                 className="mt-7 rounded-full bg-[#d6a72c] px-6 py-3 text-sm font-black uppercase tracking-[0.12em] text-[#14213d]"
@@ -507,6 +654,8 @@ export default function ThinkPage() {
         </section>
       )}
 
+      {/* VISION REDIRECT */}
+
       {visionRedirect && !safetyNotice && (
         <section className="mx-auto max-w-4xl px-6 pb-16">
           <div className="overflow-hidden rounded-[2rem] border border-[#d6a72c]/30 bg-white shadow-lg">
@@ -514,6 +663,7 @@ export default function ThinkPage() {
               <p className="text-xs font-black uppercase tracking-[0.18em] text-[#d6a72c]">
                 IDEABULB
               </p>
+
               <h2 className="mt-2 text-2xl font-black">
                 {visionRedirect.title}
               </h2>
@@ -523,10 +673,12 @@ export default function ThinkPage() {
               <p className="text-lg font-semibold leading-8">
                 {visionRedirect.reason}
               </p>
+
               <div className="mt-6 rounded-2xl bg-[#f8f5ed] p-6">
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-[#8b6b11]">
                   A Different Way Forward
                 </p>
+
                 <p className="mt-3 leading-7 text-[#14213d]/75">
                   {visionRedirect.guidance}
                 </p>
@@ -534,7 +686,10 @@ export default function ThinkPage() {
             </div>
 
             <div className="px-7 pb-8 pt-8">
-              <h3 className="text-2xl font-black">Start here</h3>
+              <h3 className="text-2xl font-black">
+                Start here
+              </h3>
+
               <div className="mt-6 grid gap-4">
                 {(visionRedirect.reframeQuestions ?? []).map(
                   (question, index) => (
@@ -546,7 +701,10 @@ export default function ThinkPage() {
                       <span className="mr-4 font-black text-[#d6a72c]">
                         0{index + 1}
                       </span>
-                      <span className="font-semibold">{question}</span>
+
+                      <span className="font-semibold">
+                        {question}
+                      </span>
                     </button>
                   )
                 )}
@@ -555,6 +713,8 @@ export default function ThinkPage() {
           </div>
         </section>
       )}
+
+      {/* THINKING RESULTS */}
 
       {thinking && !safetyNotice && !visionRedirect && (
         <section
@@ -565,10 +725,13 @@ export default function ThinkPage() {
             <p className="text-xs font-black uppercase tracking-[0.2em] text-[#8b6b11]">
               Your Question
             </p>
+
             <h2 className="mt-3 break-words text-3xl font-black sm:text-4xl">
               {idea}
             </h2>
           </div>
+
+          {/* EXPLORE, CHALLENGE, REFLECT, CREATE */}
 
           <div className="grid gap-5 md:grid-cols-2">
             {thinkingSteps.map((step) => (
@@ -580,29 +743,40 @@ export default function ThinkPage() {
                   <span className="text-xs font-black tracking-[0.2em] text-[#d6a72c]">
                     {step.number}
                   </span>
+
                   <span className="rounded-full bg-[#f8f5ed] px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#14213d]/50">
                     {step.title}
                   </span>
                 </div>
-                <h3 className="mt-7 text-2xl font-black">{step.title}</h3>
+
+                <h3 className="mt-7 text-2xl font-black">
+                  {step.title}
+                </h3>
+
                 <div className="prose prose-slate mt-4 max-w-none text-[#14213d]/75">
-                  <ReactMarkdown>{thinking[step.key]}</ReactMarkdown>
+                  <ReactMarkdown>
+                    {thinking[step.key]}
+                  </ReactMarkdown>
                 </div>
               </article>
             ))}
           </div>
+
+          {/* REFLECTION QUESTIONS */}
 
           <div className="mt-8 overflow-hidden rounded-[2rem] bg-[#14213d] text-white">
             <div className="px-7 py-10 sm:px-10">
               <p className="text-xs font-black uppercase tracking-[0.2em] text-[#d6a72c]">
                 Keep Thinking
               </p>
+
               <h2 className="mt-3 text-3xl font-black">
                 Now bring your voice into it.
               </h2>
+
               <p className="mt-4 leading-7 text-white/65">
-                Choose a question that speaks to you. Take a moment to reflect
-                on it, then continue exploring.
+                Choose a question that speaks to you. Take a moment to
+                reflect on it, then continue exploring.
               </p>
 
               <div className="mt-8 grid gap-4">
@@ -620,6 +794,7 @@ export default function ThinkPage() {
                       <span className="mr-4 text-sm font-black text-[#d6a72c]">
                         0{index + 1}
                       </span>
+
                       <span className="font-semibold leading-7 text-white/85 group-hover:text-white">
                         {question}
                       </span>
@@ -630,6 +805,8 @@ export default function ThinkPage() {
             </div>
           </div>
 
+          {/* PERSONAL REFLECTION */}
+
           {selectedQuestion && (
             <section
               id="reflection-box"
@@ -638,9 +815,11 @@ export default function ThinkPage() {
               <p className="text-xs font-black uppercase tracking-[0.18em] text-[#8b6b11]">
                 Your Reflection
               </p>
+
               <h2 className="mt-3 text-2xl font-black">
                 {selectedQuestion}
               </h2>
+
               <p className="mt-3 leading-7 text-[#14213d]/65">
                 There is no right or wrong answer. This is your space to
                 think honestly and in your own words.
@@ -665,6 +844,8 @@ export default function ThinkPage() {
             </section>
           )}
 
+          {/* IDEABULB RESPONSE */}
+
           {reflectionResponse && (
             <section
               id="ideabulb-response"
@@ -673,22 +854,31 @@ export default function ThinkPage() {
               <p className="text-xs font-black uppercase tracking-[0.18em] text-[#8b6b11]">
                 A Thought Partner
               </p>
+
               <h2 className="mt-3 text-3xl font-black">
                 Let's sit with that.
               </h2>
+
               <div className="prose prose-slate mt-6 max-w-none leading-7">
-                <ReactMarkdown>{reflectionResponse.response}</ReactMarkdown>
+                <ReactMarkdown>
+                  {reflectionResponse.response}
+                </ReactMarkdown>
               </div>
 
               {reflectionResponse.reflectionQuestions?.length > 0 && (
                 <div className="mt-8 border-t border-[#14213d]/10 pt-6">
-                  <h3 className="text-lg font-black">Keep exploring</h3>
+                  <h3 className="text-lg font-black">
+                    Keep exploring
+                  </h3>
+
                   <div className="mt-4 grid gap-3">
                     {reflectionResponse.reflectionQuestions.map(
                       (question, index) => (
                         <button
                           key={`${question}-${index}`}
-                          onClick={() => chooseReflectionQuestion(question)}
+                          onClick={() =>
+                            chooseReflectionQuestion(question)
+                          }
                           className="rounded-xl border border-[#14213d]/10 bg-[#f8f5ed] p-4 text-left transition hover:border-[#d6a72c]/70"
                         >
                           {question}
@@ -701,15 +891,19 @@ export default function ThinkPage() {
             </section>
           )}
 
+          {/* SAVE TO REFLECTION TANK */}
+
           <section className="mt-8 rounded-[2rem] border border-[#d6a72c]/30 bg-white p-7 sm:p-10">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-[#8b6b11]">
                   Keep This Thought
                 </p>
+
                 <h2 className="mt-2 text-2xl font-black">
-                  Add it to your Think Tank.
+                  Add it to your Reflection Tank.
                 </h2>
+
                 <p className="mt-2 max-w-2xl leading-7 text-[#14213d]/65">
                   Save your original question, the ideas you explored, and
                   your personal reflection so you can revisit them later.
@@ -721,7 +915,9 @@ export default function ThinkPage() {
                 disabled={saveLoading}
                 className="shrink-0 rounded-full bg-[#d6a72c] px-7 py-4 text-sm font-black uppercase tracking-[0.1em] text-[#14213d] transition hover:bg-[#e3b83d] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {saveLoading ? "Saving..." : "＋ Add to Think Tank"}
+                {saveLoading
+                  ? "Saving..."
+                  : "＋ Add to Reflection Tank"}
               </button>
             </div>
 
@@ -734,16 +930,20 @@ export default function ThinkPage() {
               </p>
             )}
 
+            {/* SIGN-IN PROMPT */}
+
             {showSignInPrompt && (
               <div className="mt-6 rounded-2xl bg-[#f8f5ed] p-6">
                 <h3 className="text-xl font-black">
                   Your ideas deserve a place to live.
                 </h3>
+
                 <p className="mt-2 leading-7 text-[#14213d]/70">
                   Create an account or sign in to save this entry to your
-                  personal Think Tank. Your current question and reflection
-                  are being held in this browser while you choose.
+                  personal Reflection Tank. Your current question and
+                  reflection are being held in this browser while you choose.
                 </p>
+
                 <div className="mt-5 flex flex-wrap gap-3">
                   <a
                     href="/signup"
@@ -753,6 +953,7 @@ export default function ThinkPage() {
                   >
                     Create Account
                   </a>
+
                   <a
                     href="/login"
                     target="_blank"
@@ -762,18 +963,22 @@ export default function ThinkPage() {
                     Sign In
                   </a>
                 </div>
+
                 <p className="mt-4 text-xs leading-5 text-[#14213d]/55">
-                  After signing in, return to this tab and click “Add to
-                  Think Tank” again to save your entry.
+                  After signing in, return to this tab and click
+                  “Add to Reflection Tank” again to save your entry.
                 </p>
               </div>
             )}
           </section>
 
+          {/* START ANOTHER THOUGHT */}
+
           <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-[#14213d]/10 pt-8 sm:flex-row">
             <p className="text-sm text-[#14213d]/55">
               Keep asking questions. Keep making room for new ideas.
             </p>
+
             <button
               onClick={resetThinkSession}
               className="rounded-full border border-[#14213d]/15 px-6 py-3 text-sm font-bold transition hover:border-[#d6a72c] hover:bg-white"
@@ -783,6 +988,8 @@ export default function ThinkPage() {
           </div>
         </section>
       )}
+
+      {/* FOOTER */}
 
       <footer className="border-t border-[#14213d]/10 px-6 py-8 text-center text-xs tracking-wide text-[#14213d]/45">
         THINK BEYOND THE PROMPT. · IDEABULB.AI

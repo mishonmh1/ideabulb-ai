@@ -25,7 +25,7 @@ export default function LoginPage() {
 
       if (error) throw error;
 
-      window.location.assign("/think-tank");
+      window.location.assign("/think");
     } catch (error) {
       setErrorMessage(
         error instanceof Error

@@ -1,0 +1,1407 @@
+
+import { NextRequest, NextResponse } from "next/server";
+
+import { checkRateLimit } from "@/lib/rate-limit";
+
+import {
+  validatePhysicalPreferences,
+  requiresPhysicalEvidence,
+  organizePhysicalResults,
+  safePhysicalUrl,
+  type PhysicalCandidate,
+  type PhysicalSearchPreferences,
+} from "@/lib/physical-discovery";
+
+import {
+  collectPhysicalEvidence,
+} from "@/lib/physical-evidence";
+
+import {
+  researchPhysicalWebsites,
+} from "@/lib/physical-website-research";
+
+import {
+  verifyPhysicalCandidates,
+} from "@/lib/physical-verification";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+/* =====================================================
+   IDEABULB.AI
+   FIND A CONNECTION — PHYSICAL SEARCH API
+
+   Google Places
+   Brave Evidence Discovery
+   Official Website Research
+   OpenAI Evidence Evaluation
+   Strict Preference Filtering
+   ===================================================== */
+
+/* =====================================================
+   01 — CONFIGURATION
+   ===================================================== */
+
+const SEARCH_LIMITS = {
+  maximumQueries: 8,
+  maximumPagesPerQuery: 2,
+  maximumCandidatesForResearch: 12,
+  maximumResults: 100,
+  googleTimeoutMs: 6000,
+} as const;
+
+const INTERESTS: Record<string, string> = {
+  "Bible Study & Theological Discussion":
+    "Bible study theology discussion groups",
+
+  "Worship & Prayer":
+    "worship prayer meetings",
+
+  "Social Justice & Community Service":
+    "social justice community outreach volunteering",
+
+  "Spiritual Exploration":
+    "spiritual exploration faith discussion",
+
+  "Community & Fellowship":
+    "community fellowship small groups",
+
+  "Meditation & Reflection":
+    "meditation contemplative prayer reflection",
+};
+
+/* =====================================================
+   02 — TYPES
+   ===================================================== */
+
+type Place = {
+  id?: string;
+
+  displayName?: {
+    text?: string;
+  };
+
+  formattedAddress?: string;
+
+  websiteUri?: string;
+
+  googleMapsUri?: string;
+
+  location?: {
+    latitude?: number;
+    longitude?: number;
+  };
+
+  photos?: Array<{
+    name?: string;
+  }>;
+
+  primaryTypeDisplayName?: {
+    text?: string;
+  };
+
+  types?: string[];
+
+  businessStatus?: string;
+};
+
+type SearchCenter = {
+  lat: number;
+  lng: number;
+};
+
+type PlaceSearchBatch = {
+  places: Place[];
+  partial: boolean;
+};
+
+/* =====================================================
+   03 — GEOGRAPHIC DISTANCE
+   ===================================================== */
+
+function milesBetween(
+  aLat: number,
+  aLng: number,
+  bLat: number,
+  bLng: number
+): number {
+  const earthRadius = 3958.7613;
+
+  const radians = (value: number) =>
+    value * Math.PI / 180;
+
+  const dLat = radians(bLat - aLat);
+  const dLng = radians(bLng - aLng);
+
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(radians(aLat)) *
+    Math.cos(radians(bLat)) *
+    Math.sin(dLng / 2) ** 2;
+
+  return (
+    2 *
+    earthRadius *
+    Math.asin(
+      Math.min(1, Math.sqrt(h))
+    )
+  );
+}
+
+/* =====================================================
+   04 — PRELIMINARY DENOMINATION HINTS
+
+   Name-based classifications are not evidence.
+   ===================================================== */
+
+function detectDenomination(
+  name: string
+): string {
+  const patterns: [RegExp, string][] = [
+    [
+      /metropolitan community church/i,
+      "Metropolitan Community Church",
+    ],
+    [
+      /african methodist episcopal zion|ame zion/i,
+      "AME Zion",
+    ],
+    [
+      /african methodist episcopal|\bame\b/i,
+      "AME",
+    ],
+    [
+      /church of god in christ|\bcogic\b/i,
+      "COGIC",
+    ],
+    [
+      /united church of christ/i,
+      "United Church of Christ",
+    ],
+    [
+      /unitarian universalist/i,
+      "Unitarian Universalist",
+    ],
+    [
+      /seventh.day adventist/i,
+      "Seventh-day Adventist",
+    ],
+    [
+      /non.denominational|nondenominational/i,
+      "Nondenominational",
+    ],
+    [/baptist/i, "Baptist"],
+    [/methodist/i, "Methodist"],
+    [/catholic/i, "Catholic"],
+    [/presbyterian/i, "Presbyterian"],
+    [/episcopal/i, "Episcopal"],
+    [/anglican/i, "Anglican"],
+    [/lutheran/i, "Lutheran"],
+    [/orthodox/i, "Orthodox Christianity"],
+    [
+      /pentecostal|assemblies of god/i,
+      "Pentecostal",
+    ],
+    [/church of christ/i, "Church of Christ"],
+    [/synagogue|jewish/i, "Judaism"],
+    [/mosque|masjid|islamic/i, "Islam"],
+    [/buddhist/i, "Buddhism"],
+    [/hindu/i, "Hinduism"],
+    [/sikh|gurdwara/i, "Sikhism"],
+    [/interfaith/i, "Interfaith"],
+  ];
+
+  for (const [pattern, denomination] of patterns) {
+    if (pattern.test(name)) {
+      return `${denomination} (name-based)`;
+    }
+  }
+
+  return "Not Verified";
+}
+
+/* =====================================================
+   05 — GOOGLE GEOCODING
+   ===================================================== */
+
+async function geocode(
+  city: string,
+  state: string,
+  key: string
+): Promise<SearchCenter> {
+  const url = new URL(
+    "https://maps.googleapis.com/maps/api/geocode/json"
+  );
+
+  url.searchParams.set(
+    "address",
+    `${city}, ${state}, USA`
+  );
+
+  url.searchParams.set(
+    "components",
+    "country:US"
+  );
+
+  url.searchParams.set("key", key);
+
+  const response = await fetch(url, {
+    cache: "no-store",
+
+    signal: AbortSignal.timeout(
+      SEARCH_LIMITS.googleTimeoutMs
+    ),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      "Location service is temporarily unavailable."
+    );
+  }
+
+  const data = await response.json();
+
+  if (
+    data.status !== "OK" ||
+    !data.results?.[0]?.geometry?.location
+  ) {
+    throw new Error(
+      "Unable to locate this city. Check the city and state."
+    );
+  }
+
+  const result = data.results[0];
+
+  const stateMatches =
+    result.address_components?.some(
+      (part: {
+        short_name?: string;
+        types?: string[];
+      }) =>
+        part.types?.includes(
+          "administrative_area_level_1"
+        ) &&
+        part.short_name === state
+    );
+
+  if (!stateMatches) {
+    throw new Error(
+      "The selected city and state do not match."
+    );
+  }
+
+  const location =
+    result.geometry.location;
+
+  if (
+    !Number.isFinite(location.lat) ||
+    !Number.isFinite(location.lng)
+  ) {
+    throw new Error(
+      "The location service returned invalid coordinates."
+    );
+  }
+
+  return {
+    lat: location.lat,
+    lng: location.lng,
+  };
+}
+
+/* =====================================================
+   06 — GOOGLE PLACES SEARCH
+   ===================================================== */
+
+async function searchPlaces(
+  query: string,
+  center: SearchCenter,
+  radiusMiles: number,
+  key: string
+): Promise<PlaceSearchBatch> {
+  const places: Place[] = [];
+
+  let pageToken: string | undefined;
+
+  let partial = false;
+
+  for (
+    let page = 0;
+    page < SEARCH_LIMITS.maximumPagesPerQuery;
+    page++
+  ) {
+    try {
+      const response = await fetch(
+        "https://places.googleapis.com/v1/places:searchText",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+
+            "X-Goog-Api-Key": key,
+
+            "X-Goog-FieldMask": [
+              "places.id",
+              "places.displayName",
+              "places.formattedAddress",
+              "places.websiteUri",
+              "places.googleMapsUri",
+              "places.location",
+              "places.photos",
+              "places.primaryTypeDisplayName",
+              "places.types",
+              "places.businessStatus",
+              "nextPageToken",
+            ].join(","),
+          },
+
+          body: JSON.stringify({
+            textQuery: query,
+
+            pageSize: 20,
+
+            ...(pageToken
+              ? { pageToken }
+              : {}),
+
+            locationBias: {
+              circle: {
+                center: {
+                  latitude: center.lat,
+                  longitude: center.lng,
+                },
+
+                radius: Math.min(
+                  radiusMiles * 1609.344,
+                  50000
+                ),
+              },
+            },
+          }),
+
+          cache: "no-store",
+
+          signal: AbortSignal.timeout(
+            SEARCH_LIMITS.googleTimeoutMs
+          ),
+        }
+      );
+
+      if (!response.ok) {
+        console.error(
+          "Physical Places search HTTP status:",
+          response.status
+        );
+
+        throw new Error(
+          "Community listing service is unavailable."
+        );
+      }
+
+      const data = await response.json();
+
+      if (Array.isArray(data.places)) {
+        places.push(...data.places);
+      }
+
+      pageToken =
+        typeof data.nextPageToken === "string"
+          ? data.nextPageToken
+          : undefined;
+
+      if (!pageToken) {
+        break;
+      }
+
+    } catch (error) {
+      if (places.length === 0) {
+        throw error;
+      }
+
+      partial = true;
+      break;
+    }
+  }
+
+  return {
+    places,
+    partial,
+  };
+}
+
+/* =====================================================
+   07 — RELIGIOUS TRADITION QUERIES
+   ===================================================== */
+
+function traditionQueries(
+  tradition: string
+): string[] {
+  switch (tradition) {
+    case "All Traditions":
+      return [
+        "churches",
+        "mosques and Islamic centers",
+        "Jewish synagogues",
+        "Buddhist temples",
+        "Hindu temples",
+        "Sikh gurdwaras",
+        "interfaith spiritual communities",
+      ];
+
+    case "Judaism":
+      return ["Jewish synagogues"];
+
+    case "Islam":
+      return ["mosques and Islamic centers"];
+
+    case "Buddhism":
+      return ["Buddhist temples"];
+
+    case "Hinduism":
+      return ["Hindu temples"];
+
+    case "Sikhism":
+      return ["Sikh gurdwaras"];
+
+    case "Interfaith":
+      return ["interfaith spiritual communities"];
+
+    case "Other":
+      return [
+        "spiritual communities and places of worship",
+      ];
+
+    case "AME":
+      return [
+        "African Methodist Episcopal churches",
+      ];
+
+    case "AME Zion":
+      return [
+        "African Methodist Episcopal Zion churches",
+      ];
+
+    case "COGIC":
+      return [
+        "Church of God in Christ churches",
+      ];
+
+    default:
+      return [`${tradition} churches`];
+  }
+}
+
+/* =====================================================
+   08 — TARGETED AFFIRMATION QUERIES
+   ===================================================== */
+
+function affirmingQueries(
+  tradition: string
+): string[] {
+  if (
+    tradition !== "All Traditions" &&
+    tradition !== "Other"
+  ) {
+    return traditionQueries(
+      tradition
+    ).flatMap((base) => [
+      `LGBTQ affirming ${base}`,
+      `LGBTQ inclusive ${base}`,
+      `LGBTQ welcoming ${base}`,
+    ]);
+  }
+
+  return [
+    "LGBTQ affirming churches",
+    "LGBTQ inclusive congregations",
+    "Metropolitan Community Church",
+    "Open and Affirming United Church of Christ",
+    "Reconciling Ministries churches",
+    "LGBTQ affirming interfaith communities",
+    "LGBTQ inclusive synagogues",
+    "LGBTQ inclusive spiritual communities",
+  ];
+}
+
+/* =====================================================
+   09 — BUILD TARGETED SEARCH QUERIES
+
+   Specific requirements receive priority.
+   Google search results remain candidates only.
+   ===================================================== */
+
+function buildSearchQueries(
+  preferences: PhysicalSearchPreferences,
+  keyword: string
+): string[] {
+  const location =
+    `${preferences.city}, ${preferences.state}, USA`;
+
+  const wantsAffirming =
+    preferences.affirming !==
+      "All Communities";
+
+  const interestQuery =
+    INTERESTS[preferences.interest] || "";
+
+  const baseQueries =
+    wantsAffirming
+      ? affirmingQueries(
+          preferences.tradition
+        )
+      : traditionQueries(
+          preferences.tradition
+        );
+
+  const queries = new Set<string>();
+
+  function addQuery(
+    parts: string[]
+  ) {
+    const query = [
+      ...parts,
+      keyword,
+      `in ${location}`,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (query) {
+      queries.add(query);
+    }
+  }
+
+  /*
+    Search combined preferences first.
+
+    The previous implementation placed general
+    queries first, potentially exhausting the
+    query budget before specific interests
+    were searched.
+  */
+
+  if (interestQuery) {
+    for (const base of baseQueries) {
+      addQuery([
+        base,
+        interestQuery,
+      ]);
+    }
+  }
+
+  for (const base of baseQueries) {
+    addQuery([base]);
+  }
+
+  return [...queries].slice(
+    0,
+    SEARCH_LIMITS.maximumQueries
+  );
+}
+
+/* =====================================================
+   10 — WORSHIP COMMUNITY VALIDATION
+   ===================================================== */
+
+function isWorshipCommunity(
+  place: Place
+): boolean {
+  const worshipTypes = new Set([
+    "church",
+    "mosque",
+    "synagogue",
+    "hindu_temple",
+    "place_of_worship",
+  ]);
+
+  if (
+    place.businessStatus ===
+      "CLOSED_PERMANENTLY" ||
+
+    place.businessStatus ===
+      "CLOSED_TEMPORARILY"
+  ) {
+    return false;
+  }
+
+  const validType =
+    place.types?.some(
+      (type) => worshipTypes.has(type)
+    );
+
+  if (validType) {
+    return true;
+  }
+
+  const name =
+    place.displayName?.text || "";
+
+  const primaryType =
+    place.primaryTypeDisplayName?.text || "";
+
+  const text =
+    `${name} ${primaryType}`;
+
+  if (
+    /\b(bookstore|gift shop|cemetery|funeral home|restaurant|hotel|retail store)\b/i
+      .test(text)
+  ) {
+    return false;
+  }
+
+  return (
+    /church|baptist|chapel|congregation|cathedral|parish|fellowship|assembly|ministries|ministry|worship|mosque|masjid|synagogue|temple|buddhist|hindu|sikh|gurdwara|islamic|jewish|interfaith|unitarian/i
+      .test(text)
+  );
+}
+
+/* =====================================================
+   11 — BUILD PHYSICAL CANDIDATES
+   ===================================================== */
+
+function prepareCandidates(
+  places: Place[],
+  center: SearchCenter,
+  preferences: PhysicalSearchPreferences
+): PhysicalCandidate[] {
+  const unique =
+    new Map<string, PhysicalCandidate>();
+
+  for (const place of places) {
+    const name =
+      place.displayName?.text?.trim();
+
+    const address =
+      place.formattedAddress?.trim();
+
+    const latitude =
+      place.location?.latitude;
+
+    const longitude =
+      place.location?.longitude;
+
+    if (
+      !name ||
+      !address ||
+      latitude == null ||
+      longitude == null ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      continue;
+    }
+
+    if (!isWorshipCommunity(place)) {
+      continue;
+    }
+
+    const distanceMiles =
+      milesBetween(
+        center.lat,
+        center.lng,
+        latitude,
+        longitude
+      );
+
+    if (
+      !Number.isFinite(distanceMiles) ||
+      distanceMiles > preferences.radius
+    ) {
+      continue;
+    }
+
+    const id =
+      place.id ||
+      `${name}-${address}`;
+
+    if (unique.has(id)) {
+      continue;
+    }
+
+    const candidate: PhysicalCandidate = {
+      id,
+
+      name,
+
+      address,
+
+      website:
+        safePhysicalUrl(
+          place.websiteUri
+        ),
+
+      mapsUrl:
+        safePhysicalUrl(
+          place.googleMapsUri
+        ) ||
+        "https://www.google.com/maps/search/?api=1&query=" +
+        encodeURIComponent(
+          `${name} ${address}`
+        ),
+
+      photoName:
+        place.photos?.[0]?.name || null,
+
+      latitude,
+
+      longitude,
+
+      distanceMiles,
+
+      denomination:
+        detectDenomination(name),
+
+      affirmation:
+        "Not Verified",
+
+      interests: [],
+
+      interestStatus:
+        "Not Verified",
+    };
+
+    unique.set(id, candidate);
+  }
+
+  /*
+    Preserve Google relevance ordering until
+    evidence research has selected candidates.
+
+    Do not automatically prioritize unrelated
+    churches simply because they are closer.
+  */
+
+  return [...unique.values()];
+}
+
+/* =====================================================
+   12 — RESEARCH CANDIDATE SELECTION
+
+   This is research prioritization, not verification.
+   ===================================================== */
+
+function selectResearchCandidates(
+  candidates: PhysicalCandidate[],
+  preferences: PhysicalSearchPreferences
+): PhysicalCandidate[] {
+  const indexed =
+    candidates.map(
+      (candidate, index) => ({
+        candidate,
+        index,
+      })
+    );
+
+  function score(
+    candidate: PhysicalCandidate,
+    index: number
+  ): number {
+    let value =
+      Math.max(0, 30 - index);
+
+    if (candidate.website) {
+      value += 15;
+    }
+
+    if (
+      preferences.tradition !==
+        "All Traditions" &&
+
+      `${candidate.name} ${candidate.denomination}`
+        .toLowerCase()
+        .includes(
+          preferences.tradition.toLowerCase()
+        )
+    ) {
+      value += 15;
+    }
+
+    if (
+      preferences.affirming !==
+        "All Communities" &&
+
+      /metropolitan community church|unitarian universalist|open and affirming|reconciling/i
+        .test(candidate.name)
+    ) {
+      /*
+        Research hint only.
+
+        This does not establish LGBTQ affirmation.
+      */
+
+      value += 10;
+    }
+
+    return value;
+  }
+
+  return indexed
+    .sort(
+      (a, b) =>
+        score(b.candidate, b.index) -
+          score(a.candidate, a.index) ||
+
+        a.candidate.distanceMiles -
+          b.candidate.distanceMiles
+    )
+    .slice(
+      0,
+      SEARCH_LIMITS.maximumCandidatesForResearch
+    )
+    .map(
+      (item) => item.candidate
+    );
+}
+
+/* =====================================================
+   13 — JSON RESPONSE HELPER
+   ===================================================== */
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status = 200
+) {
+  return NextResponse.json(
+    body,
+    {
+      status,
+
+      headers: {
+        "Cache-Control":
+          "no-store, max-age=0",
+      },
+    }
+  );
+}
+
+/* =====================================================
+   14 — MAIN PHYSICAL SEARCH ENDPOINT
+   ===================================================== */
+
+export async function GET(
+  request: NextRequest
+) {
+  const startedAt = Date.now();
+
+  try {
+    /* ===============================================
+       RATE LIMIT PROTECTION
+       =============================================== */
+
+    const rateLimitResponse =
+      await checkRateLimit(
+        request,
+        "communities"
+      );
+
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    /* ===============================================
+       GOOGLE API CONFIGURATION
+       =============================================== */
+
+    const key =
+      process.env.GOOGLE_MAPS_API_KEY;
+
+    if (!key) {
+      return jsonResponse(
+        {
+          error:
+            "The community location service is not configured.",
+        },
+        503
+      );
+    }
+
+    /* ===============================================
+       SEARCH PREFERENCES
+       =============================================== */
+
+    const params =
+      request.nextUrl.searchParams;
+
+    const validation =
+      validatePhysicalPreferences({
+        city:
+          params.get("city") || "",
+
+        state:
+          params.get("state") || "",
+
+        radius:
+          Number(
+            params.get("radius") || 25
+          ),
+
+        tradition:
+          params.get("tradition") ||
+          "All Traditions",
+
+        interest:
+          params.get("interest") ||
+          params.get("interests") ||
+          "All Interests",
+
+        affirming:
+          params.get("affirming") ||
+          params.get("affirmation") ||
+          "All Communities",
+      });
+
+    if (!validation.success) {
+      return jsonResponse(
+        {
+          error:
+            validation.errors.join(" "),
+
+          results: [],
+          communities: [],
+          total: 0,
+        },
+        400
+      );
+    }
+
+    const preferences =
+      validation.preferences;
+
+    const keyword = (
+      params.get("keyword") || ""
+    )
+      .trim()
+      .slice(0, 100);
+
+    const evidenceRequired =
+      requiresPhysicalEvidence(
+        preferences
+      );
+
+    /*
+      The existing evidence engine does not
+      independently verify arbitrary keywords.
+    */
+
+    if (keyword) {
+      return jsonResponse(
+        {
+          error:
+            "Free-text keyword verification is not currently supported. Please use the available community preference filters.",
+        },
+        400
+      );
+    }
+
+    /* ===============================================
+       GEOCODE SEARCH LOCATION
+       =============================================== */
+
+    const center =
+      await geocode(
+        preferences.city,
+        preferences.state,
+        key
+      );
+
+    /* ===============================================
+       DISCOVER REAL CONGREGATIONS
+       =============================================== */
+
+    const queries =
+      buildSearchQueries(
+        preferences,
+        keyword
+      );
+
+    const batches =
+      await Promise.allSettled(
+        queries.map(
+          (query) =>
+            searchPlaces(
+              query,
+              center,
+              preferences.radius,
+              key
+            )
+        )
+      );
+
+    const successful =
+      batches.filter(
+        (
+          batch
+        ): batch is PromiseFulfilledResult<PlaceSearchBatch> =>
+          batch.status === "fulfilled"
+      );
+
+    if (successful.length === 0) {
+      return jsonResponse(
+        {
+          error:
+            "Unable to retrieve community listings. Please try again.",
+        },
+        502
+      );
+    }
+
+    const places =
+      successful.flatMap(
+        (batch) =>
+          batch.value.places
+      );
+
+    const candidates =
+      prepareCandidates(
+        places,
+        center,
+        preferences
+      );
+
+    const notices: string[] = [];
+
+    const googlePartial =
+      successful.length < batches.length ||
+      successful.some(
+        (batch) => batch.value.partial
+      );
+
+    if (googlePartial) {
+      notices.push(
+        "Some location searches could not be completed."
+      );
+    }
+
+    /* ===============================================
+       NO CANDIDATES
+       =============================================== */
+
+    if (candidates.length === 0) {
+      return jsonResponse({
+        results: [],
+        communities: [],
+        total: 0,
+        center,
+
+        notice:
+          "No eligible community listings were discovered within the selected search radius.",
+
+        evidenceRequired,
+
+        statistics: {
+          discoveredCandidates: 0,
+          researchedCandidates: 0,
+          returnedResults: 0,
+        },
+      });
+    }
+
+    /* ===============================================
+       BROAD GEOGRAPHIC SEARCH
+
+       No unnecessary Brave or OpenAI calls.
+       =============================================== */
+
+    if (!evidenceRequired) {
+      const organized =
+        organizePhysicalResults(
+          candidates,
+          preferences,
+          [],
+          {
+            maxResults:
+              SEARCH_LIMITS.maximumResults,
+          }
+        );
+
+      const results =
+        organized.results;
+
+      notices.push(
+        "Community listings are provided by Google Places. Denominations inferred from names are not independently verified."
+      );
+
+      notices.push(
+        "Results may not include every community within the selected radius."
+      );
+
+      return jsonResponse({
+        results,
+
+        communities: results,
+
+        total: results.length,
+
+        center,
+
+        notice: notices.join(" "),
+
+        evidenceRequired: false,
+
+        statistics: {
+          discoveredCandidates:
+            candidates.length,
+
+          researchedCandidates: 0,
+
+          returnedResults:
+            results.length,
+
+          durationMs:
+            Date.now() - startedAt,
+        },
+      });
+    }
+
+    /* ===============================================
+       SELECT CANDIDATES FOR EVIDENCE RESEARCH
+       =============================================== */
+
+    const researchCandidates =
+      selectResearchCandidates(
+        candidates,
+        preferences
+      );
+
+    if (
+      researchCandidates.length <
+        candidates.length
+    ) {
+      notices.push(
+        `Evidence research evaluated a prioritized subset of up to ${researchCandidates.length} community listings.`
+      );
+    }
+
+    /* ===============================================
+       BRAVE EVIDENCE DISCOVERY
+       =============================================== */
+
+    const evidenceReport =
+      await collectPhysicalEvidence(
+        researchCandidates,
+        preferences
+      );
+
+    /* ===============================================
+       OFFICIAL WEBSITE RESEARCH
+
+       Website retrieval can still proceed when
+       Brave is unavailable, using candidate URLs.
+       =============================================== */
+
+    const websiteReport =
+      await researchPhysicalWebsites(
+        researchCandidates,
+        preferences,
+        evidenceReport
+      );
+
+    /* ===============================================
+       OPENAI EVIDENCE EVALUATION
+       =============================================== */
+
+    const verificationReport =
+      await verifyPhysicalCandidates(
+        researchCandidates,
+        preferences,
+        evidenceReport,
+        websiteReport.documents
+      );
+
+    /* ===============================================
+       STRICT RESULT FILTERING
+
+       Unverified or rejected candidates are not
+       restored as general fallback results.
+       =============================================== */
+
+    const organized =
+      organizePhysicalResults(
+        researchCandidates,
+        preferences,
+        verificationReport.assessments,
+        {
+          maxResults:
+            SEARCH_LIMITS.maximumResults,
+        }
+      );
+
+    const results =
+      organized.results;
+
+    /* ===============================================
+       TRANSPARENCY NOTICES
+       =============================================== */
+
+    if (
+      evidenceReport.status ===
+        "unavailable"
+    ) {
+      notices.push(
+        "External evidence discovery was unavailable during this search."
+      );
+    }
+
+    if (
+      websiteReport.status ===
+        "partial"
+    ) {
+      notices.push(
+        "Some official websites could not be fully researched."
+      );
+    }
+
+    if (
+      websiteReport.documents.length === 0
+    ) {
+      notices.push(
+        "No authoritative website documents could be established for the researched congregations."
+      );
+    }
+
+    if (
+      !verificationReport.analysisAvailable
+    ) {
+      notices.push(
+        "AI evidence evaluation was unavailable or incomplete."
+      );
+    }
+
+    if (results.length === 0) {
+      notices.push(
+        "IdeaBulb could not establish sufficient evidence that the researched communities satisfy your selected preferences. This does not mean that no matching communities exist."
+      );
+
+    } else {
+      notices.push(
+        "Results were evaluated against your selected community preferences using available supporting evidence."
+      );
+    }
+
+    notices.push(
+      "Evidence-based matches are not human-certified congregation profiles. Review the congregation's current official policies and programs before visiting."
+    );
+
+    notices.push(
+      "Results may not include every eligible community within the selected radius."
+    );
+
+    /* ===============================================
+       DEVELOPMENT DIAGNOSTICS
+       =============================================== */
+
+    if (
+      process.env.NODE_ENV ===
+        "development"
+    ) {
+      console.info(
+  "IdeaBulb Physical Search " +
+    JSON.stringify({
+      discovered: candidates.length,
+      selected: researchCandidates.length,
+      evidenceStatus: evidenceReport.status,
+      websiteStatus: websiteReport.status,
+      documents: websiteReport.documents.length,
+      verificationStatus: verificationReport.status,
+      analysisAvailable: verificationReport.analysisAvailable,
+      assessments: verificationReport.assessments.length,
+      returned: results.length,
+      durationMs: Date.now() - startedAt,
+    })
+);
+    }
+
+    /* ===============================================
+       PRESERVE FRONTEND RESPONSE CONTRACT
+       =============================================== */
+
+    return jsonResponse({
+      results,
+
+      communities: results,
+
+      total: results.length,
+
+      center,
+
+      notice: notices.join(" "),
+
+      evidenceRequired: true,
+
+      evidenceAvailable:
+        evidenceReport.providerAvailable,
+
+      analysisAvailable:
+        verificationReport.analysisAvailable,
+
+      researchStatus:
+        websiteReport.status,
+
+      verificationStatus:
+        verificationReport.status,
+
+      statistics: {
+        discoveredCandidates:
+          candidates.length,
+
+        researchedCandidates:
+          researchCandidates.length,
+
+        evidenceLeads:
+          evidenceReport.statistics.evidenceCollected,
+
+        authoritativeDocuments:
+          websiteReport.documents.length,
+
+        assessedCandidates:
+          verificationReport.assessments.length,
+
+        returnedResults:
+          results.length,
+
+        durationMs:
+          Date.now() - startedAt,
+      },
+
+      requiresHumanReviewForCertification:
+        true,
+
+      canAutomaticallyCertify:
+        false,
+    });
+
+  } catch (error) {
+    console.error(
+      "IdeaBulb physical community search failed:",
+      error instanceof Error
+        ? error.name
+        : "Unknown error"
+    );
+
+    /*
+      Fail closed.
+
+      Do not return unverified Google listings
+      after an evidence verification failure.
+    */
+
+    return jsonResponse(
+      {
+        error:
+          "Community search could not be completed. Please try again.",
+
+        results: [],
+        communities: [],
+        total: 0,
+      },
+      502
+    );
+  }
+}

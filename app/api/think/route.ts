@@ -1,5 +1,7 @@
+
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
@@ -447,6 +449,25 @@ export async function POST(
   request: Request
 ) {
   try {
+
+    /* =====================================================
+       RATE LIMIT PROTECTION
+       ===================================================== */
+
+    const rateLimitResponse =
+      await checkRateLimit(
+        request,
+        "think"
+      );
+
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    /* =====================================================
+       PROCESS REQUEST
+       ===================================================== */
+
     const body =
       await request.json();
 
@@ -813,6 +834,7 @@ ${reflection}
         status: 400,
       }
     );
+
   } catch (error) {
     console.error(
       "IDEABULB API error:",
